@@ -35,8 +35,13 @@ ZMK reference: `boards/arm/eyelash_sofle/eyelash_sofle.dtsi` (`led_strip`), `con
 
 ## Keymap behaviour
 
-### `hold-while-undecided` on thumb hold-taps
+### `hold-while-undecided` on thumb hold-taps (won't port)
 - ZMK activated the layer immediately while the hold-tap was undecided. RMK has no equivalent.
+- With hold-preferred (`MorseMode::HoldOnOtherPress`), any other key press or encoder turn resolves the
+  thumb as hold first, and RMK then looks the new key up on the new layer, so nothing types differently.
+- The only difference is in the first 150ms of a thumb held on its own: the screen's layer box changes
+  when the tapping term ends instead of at once. Porting it would mean patching both `rmk-types` (a profile
+  flag) and `rmk`'s morse handling, and it would flash the layer box on every Delete/Backspace tap.
 - The rest of `my_mt` is ported: hold-preferred, 150ms tapping term, 150ms quick-tap.
 
 ### Soft off

@@ -88,7 +88,11 @@ pub(crate) async fn scan_and_connect_peripherals<'a, C: Controller + ControllerC
                 },
             };
             info!("Start connecting, {} peripheral(s) pending", pending.len());
-            let connected = match with_timeout(Duration::from_secs(15), central.connect(&config)).await {
+            // PATCHED (Eyelash Sofle, see patches/README.md): retry right away, asleep or not.
+            // Upstream waited for a wake-up after a failed attempt while asleep, but on a split
+            // central with no matrix only the halves' keys wake it, and those can't arrive while
+            // the half is disconnected: the dongle stayed without that half until a restart.
+            match with_timeout(Duration::from_secs(15), central.connect(&config)).await {
                 Ok(Ok(conn)) => {
                     let peer = conn.peer_address();
                     if let Some(&(id, addr)) = pending.iter().find(|(_, addr)| Address::random(*addr) == peer) {
@@ -98,14 +102,12 @@ pub(crate) async fn scan_and_connect_peripherals<'a, C: Controller + ControllerC
                     } else {
                         warn!("Connected peer {:?} matches no pending slot", peer.addr);
                     }
-                    true
                 }
                 Ok(Err(e)) => {
                     #[cfg(feature = "defmt")]
                     let e = defmt::Debug2Format(&e);
                     error!("Connect error: {:?}", e);
                     Timer::after_millis(500).await;
-                    false
                 }
                 Err(_) => {
                     // None answered.
@@ -117,22 +119,13 @@ pub(crate) async fn scan_and_connect_peripherals<'a, C: Controller + ControllerC
                             peripheral_slots[id] = SlotState::NoAddr;
                         }
                     }
-                    false
                 }
-            };
-            // If connecting to the peripheral failed, and the central is sleeping,
-            // don't keep connecting, just wait.
-            if !connected {
-                wait_until_wakeup(ended).await;
             }
         } else if peripheral_slots.iter().all(|s| matches!(s, SlotState::Connected(_))) {
             // All peripherals are connected: wait until a session ends.
             ended.ready_to_receive().await;
-        } else if crate::state::current_sleep_state() {
-            // There's empty peripheral slot, and the central is sleeping,
-            // don't scanning, just wait.
-            wait_until_wakeup(ended).await;
         } else {
+            // PATCHED (Eyelash Sofle): scan while asleep too, for the same reason as above.
             // Place the `NoAddr` peripherals by scanning for them.
             info!("Start scanning peripherals");
             let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;
@@ -161,17 +154,6 @@ pub(crate) async fn scan_and_connect_peripherals<'a, C: Controller + ControllerC
                     _ => {}
                 }
             }
-        }
-    }
-}
-
-async fn wait_until_wakeup(ended: &Channel<NoopRawMutex, usize, { crate::SPLIT_PERIPHERALS_NUM }>) {
-    while crate::state::current_sleep_state() {
-        if with_timeout(Duration::from_secs(1), ended.ready_to_receive())
-            .await
-            .is_ok()
-        {
-            return;
         }
     }
 }

@@ -31,6 +31,10 @@ for these changes, marked `PATCHED`:
   static that the function reads.
 - `src/split/ble/central.rs`: the "Connection ... lost" log line names the peripheral id, so the dongle's USB log
   shows which half dropped and why.
+- `src/split/ble/central.rs`: the dongle keeps reconnecting to (and scanning for) a dropped half while asleep.
+  Upstream stopped after one failed 15s attempt until something woke it, but with no matrix of its own only the
+  halves' keys wake the dongle, and a disconnected half's keys can't reach it. A half that dropped overnight (after
+  the 1h `split_central_sleep_timeout_seconds`) stayed dead until the dongle was restarted.
 - `src/ble/mod.rs`: when BLE host advertising times out (300s with no BLE host), the dongle only goes to sleep if
   USB isn't the active transport. Upstream it always slept, which switched the split links to sleep parameters
   and back every ~5 minutes while typing over USB.
@@ -41,4 +45,5 @@ thumbs go down within the tapping term: RMK looks up the second key's action bef
 hold, so the second thumb gets MAC's `ltp!(5, …)` and ADJUST never turns on.
 
 When upgrading RMK, unpack the new `rmk` version here and reapply the changes (or drop each one once upstream
-covers it: several tri-layers, Caps Word's state, the peripheral id in the log, no sleep while on USB).
+covers it: several tri-layers, Caps Word's state, the peripheral id in the log, no sleep while on USB, reconnecting
+while asleep).
